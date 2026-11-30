@@ -32,95 +32,104 @@ HEADERS = {
 
 def scrape_mateenbar_and_pultron():
     all_articles = []
+    errors = []
 
     # --- Pultron News ---
-    url_pultron = "https://pultron.com/insights/pultron-composite-news/"
-    response_pultron = requests.get(url_pultron, headers=HEADERS, verify=False)
-    response_pultron.raise_for_status()
-    soup_pultron = BeautifulSoup(response_pultron.content, 'html.parser')
+    try:
+        url_pultron = "https://pultron.com/insights/pultron-composite-news/"
+        response_pultron = requests.get(url_pultron, headers=HEADERS, verify=False, timeout=30)
+        response_pultron.raise_for_status()
+        soup_pultron = BeautifulSoup(response_pultron.content, 'html.parser')
 
-    articles_pultron = soup_pultron.select('div.blog-type-blog')
-    for article in articles_pultron:
-        h2_tag = article.find('h2')
-        a_tag = h2_tag.find_parent('a') if h2_tag else None
-        title = h2_tag.get_text(strip=True) if h2_tag else ""
-        link = a_tag['href'] if a_tag and a_tag.has_attr('href') else ""
-        if link.startswith('/'):
-            link = f"https://pultron.com{link}"
+        articles_pultron = soup_pultron.select('div.blog-type-blog')
+        for article in articles_pultron:
+            h2_tag = article.find('h2')
+            a_tag = h2_tag.find_parent('a') if h2_tag else None
+            title = h2_tag.get_text(strip=True) if h2_tag else ""
+            link = a_tag['href'] if a_tag and a_tag.has_attr('href') else ""
+            if link.startswith('/'):
+                link = f"https://pultron.com{link}"
 
-        img_tag = article.find('img', class_='img-fluid')
-        img_url = img_tag['src'] if img_tag else ""
-        if img_url.startswith('/'):
-            img_url = f"https://pultron.com{img_url}"
+            img_tag = article.find('img', class_='img-fluid')
+            img_url = img_tag['src'] if img_tag else ""
+            if img_url.startswith('/'):
+                img_url = f"https://pultron.com{img_url}"
 
-        # Date parsing
-        date_text = ""
-        article_date = None
-        date_tag = article.find('div', class_='blog-post-meta')
-        if date_tag:
-            date_text = date_tag.get_text(strip=True)
-            for fmt in ["%d %B %Y", "%B %d, %Y", "%d %b %Y"]:
-                try:
-                    article_date = datetime.strptime(date_text, fmt)
-                    break
-                except ValueError:
-                    continue
+            # Date parsing
+            date_text = ""
+            article_date = None
+            date_tag = article.find('div', class_='blog-post-meta')
+            if date_tag:
+                date_text = date_tag.get_text(strip=True)
+                for fmt in ["%d %B %Y", "%B %d, %Y", "%d %b %Y"]:
+                    try:
+                        article_date = datetime.strptime(date_text, fmt)
+                        break
+                    except ValueError:
+                        continue
 
-        summary_tag = article.find('div', class_='post-summary')
-        summary = summary_tag.get_text(strip=True) if summary_tag else ""
+            summary_tag = article.find('div', class_='post-summary')
+            summary = summary_tag.get_text(strip=True) if summary_tag else ""
 
-        all_articles.append({
-            "Title": title,
-            "DateText": date_text,
-            "Date": article_date.strftime("%B %d, %Y") if article_date else date_text,
-            "Link": link,
-            "Image": img_url,
-            "Summary": summary,
-            "Source": "Mateenbar Pultron"
-        })
+            all_articles.append({
+                "Title": title,
+                "DateText": date_text,
+                "Date": article_date.strftime("%B %d, %Y") if article_date else date_text,
+                "Link": link,
+                "Image": img_url,
+                "Summary": summary,
+                "Source": "Mateenbar Pultron"
+            })
+    except Exception as e:
+        errors.append(f"Pultron: {e}")
 
     # --- Mateenbar Blog ---
-    url_mateenbar = "https://mateenbar.com/en-us/blog/"
-    response_mateenbar = requests.get(url_mateenbar, headers=HEADERS, verify=False)
-    response_mateenbar.raise_for_status()
-    soup_mateenbar = BeautifulSoup(response_mateenbar.content, "html.parser")
+    try:
+        url_mateenbar = "https://mateenbar.com/en-us/blog/"
+        response_mateenbar = requests.get(url_mateenbar, headers=HEADERS, verify=False, timeout=30)
+        response_mateenbar.raise_for_status()
+        soup_mateenbar = BeautifulSoup(response_mateenbar.content, "html.parser")
 
-    article_blocks = soup_mateenbar.find_all("article")
-    for block in article_blocks:
-        title_tag = block.find("a", itemprop="url")
-        title = title_tag.get("title", "").strip() if title_tag else ""
-        link = title_tag.get("href", "") if title_tag else ""
-        if link and not link.startswith("http"):
-            link = "https://mateenbar.com" + link
+        article_blocks = soup_mateenbar.find_all("article")
+        for block in article_blocks:
+            title_tag = block.find("a", itemprop="url")
+            title = title_tag.get("title", "").strip() if title_tag else ""
+            link = title_tag.get("href", "") if title_tag else ""
+            if link and not link.startswith("http"):
+                link = "https://mateenbar.com" + link
 
-        # Extract date from URL
-        date_text = ""
-        article_date = None
-        if link:
-            parts = link.split("/")
-            if len(parts) >= 7:
-                year, month, day = parts[4], parts[5], parts[6]
-                date_text = f"{year}-{month}-{day}"
-                try:
-                    article_date = datetime.strptime(date_text, "%Y-%m-%d")
-                except ValueError:
-                    article_date = None
+            # Extract date from URL
+            date_text = ""
+            article_date = None
+            if link:
+                parts = link.split("/")
+                if len(parts) >= 7:
+                    year, month, day = parts[4], parts[5], parts[6]
+                    date_text = f"{year}-{month}-{day}"
+                    try:
+                        article_date = datetime.strptime(date_text, "%Y-%m-%d")
+                    except ValueError:
+                        article_date = None
 
-        img_tag = block.find("img", class_="wp-post-image")
-        image_url = img_tag["src"] if img_tag and img_tag.has_attr("src") else ""
-        summary_tag = block.find("div", class_="mkd-post-text-inner")
-        summary_text = summary_tag.get_text(strip=True) if summary_tag else ""
+            img_tag = block.find("img", class_="wp-post-image")
+            image_url = img_tag["src"] if img_tag and img_tag.has_attr("src") else ""
+            summary_tag = block.find("div", class_="mkd-post-text-inner")
+            summary_text = summary_tag.get_text(strip=True) if summary_tag else ""
 
-        all_articles.append({
-            "Title": title,
-            "DateText": date_text,
-            "Date": article_date.strftime("%B %d, %Y") if article_date else date_text,
-            "Link": link,
-            "Image": image_url,
-            "Summary": summary_text,
-            "Source": "Mateenbar Pultron"
-        })
+            all_articles.append({
+                "Title": title,
+                "DateText": date_text,
+                "Date": article_date.strftime("%B %d, %Y") if article_date else date_text,
+                "Link": link,
+                "Image": image_url,
+                "Summary": summary_text,
+                "Source": "Mateenbar Pultron"
+            })
+    except Exception as e:
+        errors.append(f"Mateenbar: {e}")
 
+    if not all_articles and errors:
+        raise RuntimeError("; ".join(errors))
     return all_articles
 
 
@@ -187,70 +196,77 @@ def scrape_ancon():
 
 
 def scrape_nvent_lenton():
-    url = "https://blog.nvent.com/category/lenton/"
-    base_url = "https://blog.nvent.com"
+    url = "https://www.nvent.com/en-sg/insights"
+    base_url = "https://www.nvent.com"
     articles_data = []
+    seen = set()
 
-    response = requests.get(url, headers=HEADERS, verify=False)
+    response = requests.get(url, headers=HEADERS, verify=False, timeout=30)
+    if response.status_code == 403 or "Just a moment" in (response.text or "")[:2000]:
+        raise RuntimeError(f"Cloudflare/403 blocked {response.url}")
     response.raise_for_status()
     soup = BeautifulSoup(response.content, 'html.parser')
-    articles = soup.find_all('article')
 
-    for article in articles:
-        # Link
-        a_tag = article.find('a', class_='panel-link')
-        link = a_tag['href'].strip() if a_tag and a_tag.has_attr('href') else ""
-        if link and not link.startswith("http"):
-            link = base_url + link
+    for a in soup.select("a[href*='/insights/']"):
+        href = (a.get("href") or "").strip()
+        if not href or "insights-listing" in href or not re.search(r"/insights/[^/?#]+", href):
+            continue
+        link = urljoin(base_url, href)
+        if link in seen:
+            continue
 
-        # Title
-        title = ""
-        for tag in ['h2', 'h3', 'h4']:
-            title_tag = article.find(tag)
-            if title_tag and title_tag.text.strip():
-                title = title_tag.text.strip()
-                break
-        if not title:
-            title = article.get_text(separator=" ", strip=True).replace('\n', ' ')
+        date_el = a.select_one(".blog-hero__date, .blog-feature__date, .blog-insight__date")
+        title_el = a.select_one("h2, h3, h4, .blog-hero__title, .blog-insight__title, .blog-feature__secondary--title")
+        img_tag = a.select_one("img")
+        desc_el = a.select_one(".blog-hero__description, .blog-feature__description")
 
-        # Date
-        date_text = ""
+        if not date_el or not title_el:
+            card = a.find_parent(class_=re.compile(
+                r"blog-hero__main|blog-feature__story|blog-feature__lead|blog-insight__latest-content"
+            ))
+            if card:
+                date_el = date_el or card.select_one(".blog-hero__date, .blog-feature__date, .blog-insight__date")
+                title_el = title_el or card.select_one("h2, h3, h4, .blog-hero__title, .blog-insight__title")
+                img_tag = img_tag or card.select_one("img")
+                desc_el = desc_el or card.select_one(".blog-hero__description")
+
+        title = (title_el.get_text(strip=True) if title_el else "").strip()
+        if not title or title.lower() in {"explore topics", "insights", "read article", "view all topics"}:
+            continue
+
+        date_text = date_el.get_text(strip=True) if date_el else ""
         article_date = None
-        date_li = article.find('li', class_='date')
-        if date_li:
-            date_text = date_li.text.strip()
-            try:
-                article_date = datetime.strptime(date_text, "%b %d, %Y")
-            except Exception:
+        if date_text:
+            for fmt in ("%b %d, %Y", "%B %d, %Y", "%d %B %Y", "%d %b %Y"):
                 try:
-                    article_date = datetime.strptime(date_text, "%B %d, %Y")
+                    article_date = datetime.strptime(date_text, fmt)
+                    break
                 except Exception:
-                    article_date = None
+                    continue
 
-        # Image
         image_url = ""
-        img_tag = article.find('img')
         if img_tag:
-            # Use srcset if available
-            if img_tag.has_attr('srcset'):
-                srcset = img_tag['srcset'].split(',')[0].strip()  # Get first source
-                image_url = srcset.split()[0]  # Remove resolution part like '2x'
-            elif img_tag.has_attr('src'):
-                image_url = img_tag['src']
-            # Convert to full URL
+            if img_tag.has_attr("data-src"):
+                image_url = img_tag["data-src"]
+            elif img_tag.has_attr("srcset"):
+                image_url = img_tag["srcset"].split(",")[0].strip().split()[0]
+            elif img_tag.has_attr("src"):
+                image_url = img_tag["src"]
             if image_url.startswith("/"):
                 image_url = base_url + image_url
-            # Skip placeholder
             if "placeholder" in image_url.lower():
                 image_url = ""
 
+        summary = desc_el.get_text(strip=True) if desc_el else ""
+
+        seen.add(link)
         articles_data.append({
             "Title": title,
             "DateText": date_text,
             "Date": article_date,
             "Link": link,
             "Image": image_url,
-            "Summary": "",
+            "Summary": summary,
             "Source": "nVent LENTON"
         })
 
@@ -793,7 +809,7 @@ def _parse_date_from_strings(candidates):
         # 3) German month words -> English, then parse common formats
         t = _map_german_months(text)
         t = re.sub(r'(\d{1,2})\.', r'\1', t)  # "3. Juli 2025" -> "3 Juli 2025"
-        for fmt in ("%B %d, %Y", "%d %B %Y", "%B %d %Y"):
+        for fmt in ("%B %d, %Y", "%b %d, %Y", "%d %B %Y", "%d %b %Y", "%B %d %Y"):
             try:
                 dt = datetime.strptime(t, fmt)
                 return dt.strftime("%Y-%m-%d")
@@ -897,82 +913,85 @@ def _find_next_page_and_go(driver):
     return False
 
 def scrape_annahutte_selenium_all(headless=True, timeout=20, date_fmt="%Y-%m-%d"):
-    driver = _build_driver(headless=headless)
-    wait = WebDriverWait(driver, timeout)
+    # Listing and article dates via requests; Elementor includes dates in static HTML.
+    nav_slugs = (
+        "ueberuns",
+        "zertifizierungen-managementsysteme",
+        "referenzprojekte",
+        "downloadbereich",
+    )
     articles = []
+    resp = requests.get(LISTING_URL, headers=HEADERS, verify=False, timeout=timeout)
+    resp.raise_for_status()
+    soup = BeautifulSoup(resp.content, "html.parser")
 
-    try:
-        driver.get(LISTING_URL)
-        _accept_cookies_if_present(driver, wait)
+    seen = set()
+    items = []
+    for a in soup.select("h2 a[href]"):
+        title = a.get_text(strip=True)
+        href = a.get("href") or ""
+        url = href if href.startswith("http") else urljoin(BASE_URL, href)
+        path = url.rstrip("/").lower()
+        if not title or url in seen or any(slug in path for slug in nav_slugs):
+            continue
+        seen.add(url)
+        img = a.find_previous("img")
+        img_url = ""
+        if img:
+            img_url = img.get("src") or img.get("data-src") or ""
+        p = a.find_next("p")
+        summary = p.get_text(strip=True) if p else ""
+        items.append({
+            "title": title,
+            "url": url,
+            "img": img_url,
+            "summary": summary
+        })
 
-        page_num = 1
-        all_items = []
+    for it in items:
+        url = it["url"]
+        translated_link = TRANSLATE_PREFIX + quote(url, safe="")
+        article_date = ""
+        date_text = ""
+        try:
+            art = requests.get(url, headers=HEADERS, verify=False, timeout=timeout)
+            art.raise_for_status()
+            asoup = BeautifulSoup(art.content, "html.parser")
+            date_candidates = []
+            for te in asoup.find_all("time"):
+                date_candidates.append(te.get("datetime"))
+                date_candidates.append(te.get_text(" ", strip=True))
+            for sel in (
+                "meta[property='article:published_time']",
+                "meta[name='date']",
+                "meta[name='pubdate']",
+                "meta[name='DC.date']",
+                "meta[itemprop='datePublished']",
+            ):
+                for me in asoup.select(sel):
+                    date_candidates.append(me.get("content"))
+            date_el = asoup.select_one(".elementor-post-info__item--type-date")
+            if date_el:
+                date_text = date_el.get_text(" ", strip=True)
+                date_candidates.append(date_text)
+            article_date_iso = _parse_date_from_strings(date_candidates)
+            if article_date_iso:
+                dt = datetime.strptime(article_date_iso, "%Y-%m-%d")
+                article_date = dt.strftime(date_fmt)
+            if not date_text:
+                date_text = article_date
+        except Exception:
+            pass
 
-        # Iterate pages
-        while True:
-            items = _collect_listing_items_on_page(driver, wait)
-            # Deduplicate by URL (if same appears across pages)
-            known_urls = {it['url'] for it in all_items}
-            new_items = [it for it in items if it['url'] not in known_urls]
-            all_items.extend(new_items)
-            # Try next page
-            moved = _find_next_page_and_go(driver)
-            if not moved:
-                break
-            page_num += 1
-
-        # Now visit each article to extract the real date
-        for it in all_items:
-            url = it["url"]
-            translated_link = TRANSLATE_PREFIX + quote(url, safe="")
-
-            try:
-                driver.get(url)
-
-                date_candidates = []
-
-                # Prefer <time> tag
-                time_elems = driver.find_elements(By.XPATH, "//time")
-                for te in time_elems:
-                    date_candidates.append(te.get_attribute("datetime"))
-                    date_candidates.append(te.get_attribute("innerText"))
-
-                # Meta fallbacks (WordPress often sets these)
-                meta_elems = driver.find_elements(
-                    By.CSS_SELECTOR,
-                    "meta[property='article:published_time'], "
-                    "meta[name='date'], meta[name='pubdate'], "
-                    "meta[name='DC.date'], meta[itemprop='datePublished']"
-                )
-                for me in meta_elems:
-                    date_candidates.append(me.get_attribute("content"))
-
-                article_date_iso = _parse_date_from_strings(date_candidates)
-
-                # Format date per preference
-                article_date = ""
-                if article_date_iso:
-                    dt = datetime.strptime(article_date_iso, "%Y-%m-%d")
-                    article_date = dt.strftime(date_fmt)
-
-                articles.append({
-                    "Title": it["title"],
-                    "Date": article_date,
-                    "DateText": article_date,    # keep consistent
-                    "Summary": it["summary"],
-                    "Image": it["img"],
-                    "Link": translated_link,     # raw '&', not '&amp;'
-                    "Source": "SAH Annahutte"
-                })
-
-            except Exception:
-                # Continue even if some article fails
-                continue
-
-            time.sleep(0.3)
-
-    finally:
-        driver.quit()
+        articles.append({
+            "Title": it["title"],
+            "Date": article_date,
+            "DateText": date_text or article_date,
+            "Summary": it["summary"],
+            "Image": it["img"],
+            "Link": translated_link,
+            "Source": "SAH Annahutte"
+        })
 
     return articles
 
