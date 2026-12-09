@@ -1,10 +1,10 @@
 ﻿Site,Status,ArticlesFound
 Ancon,success,9
-nVent LENTON,error: Cloudflare/403 blocked https://www.nvent.com/en-sg/insights,0
+nVent LENTON,success,9
 Dywidag,success,12
 Anker Schroeder,success,15
 SAH Annahutte,success,6
-Moment,success,45
+Moment,"error: HTTPSConnectionPool(host='www.moment-solutions.com', port=443): Read timed out. (read timeout=30)",0
 Macalloy,success,20
 Williams Form,success,10
 FiReP Minova,success,30
