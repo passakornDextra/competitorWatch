@@ -1,6 +1,6 @@
 ﻿Site,Status,ArticlesFound
 Ancon,success,9
-nVent LENTON,success,9
+nVent LENTON,error: Cloudflare/403 blocked https://www.nvent.com/en-sg/insights,0
 Dywidag,success,12
 Anker Schroeder,success,15
 SAH Annahutte,success,6
@@ -9,7 +9,7 @@ Macalloy,success,20
 Williams Form,success,10
 FiReP Minova,success,30
 MST Bar,success,18
-Mateenbar Pultron,success,23
+Mateenbar Pultron,success,11
 nmb splice sleeve,success,8
 peikko,success,38
 Armastek,success,8
