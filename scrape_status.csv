@@ -5,7 +5,7 @@ Dywidag,success,12
 Anker Schroeder,success,15
 SAH Annahutte,success,6
 Moment,success,45
-Macalloy,success,20
+Macalloy,error: 504 Server Error: Gateway Timeout for url: https://macalloy.com/news/,0
 Williams Form,success,10
 FiReP Minova,success,30
 MST Bar,success,18
