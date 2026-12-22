@@ -33,6 +33,7 @@ HEADERS = {
 def scrape_mateenbar_and_pultron():
     all_articles = []
     errors = []
+    scrape_mateenbar_and_pultron.last_subsite_results = {}
 
     # --- Pultron News ---
     try:
@@ -42,6 +43,7 @@ def scrape_mateenbar_and_pultron():
         soup_pultron = BeautifulSoup(response_pultron.content, 'html.parser')
 
         articles_pultron = soup_pultron.select('div.blog-type-blog')
+        scrape_mateenbar_and_pultron.last_subsite_results["Pultron"] = "ok"
         for article in articles_pultron:
             h2_tag = article.find('h2')
             a_tag = h2_tag.find_parent('a') if h2_tag else None
@@ -82,6 +84,7 @@ def scrape_mateenbar_and_pultron():
             })
     except Exception as e:
         errors.append(f"Pultron: {e}")
+        scrape_mateenbar_and_pultron.last_subsite_results["Pultron"] = f"error: {e}"
 
     # --- Mateenbar Blog ---
     try:
@@ -91,6 +94,7 @@ def scrape_mateenbar_and_pultron():
         soup_mateenbar = BeautifulSoup(response_mateenbar.content, "html.parser")
 
         article_blocks = soup_mateenbar.find_all("article")
+        scrape_mateenbar_and_pultron.last_subsite_results["Mateenbar"] = "ok"
         for block in article_blocks:
             title_tag = block.find("a", itemprop="url")
             title = title_tag.get("title", "").strip() if title_tag else ""
@@ -127,6 +131,12 @@ def scrape_mateenbar_and_pultron():
             })
     except Exception as e:
         errors.append(f"Mateenbar: {e}")
+        scrape_mateenbar_and_pultron.last_subsite_results["Mateenbar"] = f"error: {e}"
+
+    res = scrape_mateenbar_and_pultron.last_subsite_results
+    for sub, dom in (("Pultron", "pultron.com"), ("Mateenbar", "mateenbar.com")):
+        if res.get(sub) == "ok":
+            res[sub + "_count"] = sum(1 for a in all_articles if dom in (a.get("Link") or ""))
 
     if not all_articles and errors:
         raise RuntimeError("; ".join(errors))
@@ -2054,14 +2064,106 @@ def _normalize_and_sort_dates(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
+# ---- Keep saved articles when a source fails or returns nothing ----
+EXPORT_CSV = "export_combined.csv"
+
+# Status "Site" name -> "Source" value written in export_combined.csv (when different)
+STATUS_TO_SOURCE = {
+    "Moment": "Moment (Leviat)",
+    "peikko": "Peikko",
+    "MST Bar": "Tagembed Widget 298372",
+}
+
+
+def _load_previous_export(path=EXPORT_CSV):
+    """Rows from the last saved export (the file committed by the previous run)."""
+    import os
+    if not os.path.exists(path):
+        return pd.DataFrame()
+    try:
+        prev = pd.read_csv(path, encoding="utf-8-sig", dtype=str, keep_default_na=False)
+    except Exception as e:
+        print(f"Could not read previous {path}: {e}")
+        return pd.DataFrame()
+    if "Source" not in prev.columns:
+        return pd.DataFrame()
+    # Drop empty placeholder rows (no title and no link)
+    blank_title = prev["Title"].astype(str).str.strip() == "" if "Title" in prev.columns else False
+    blank_link = prev["Link"].astype(str).str.strip() == "" if "Link" in prev.columns else False
+    return prev[~(blank_title & blank_link)].copy()
+
+
+def _saved_rows_for(prev, source_value, link_contains=None):
+    if prev.empty:
+        return []
+    rows = prev[prev["Source"].astype(str).str.strip() == source_value]
+    if link_contains:
+        rows = rows[rows["Link"].astype(str).str.contains(link_contains, regex=False)]
+    out = []
+    for rec in rows.to_dict("records"):
+        rec.pop("DateParsed", None)
+        rec.pop("DateISO", None)
+        out.append(rec)
+    return out
+
+
+def _merge_saved(current, saved):
+    """Add saved rows that are not already present (same Link, or same Title when no Link)."""
+    def key(a):
+        link = str(a.get("Link") or "").strip()
+        return link if link else "title:" + str(a.get("Title") or "").strip()
+    seen = {key(a) for a in current}
+    merged = list(current)
+    added = 0
+    for a in saved:
+        k = key(a)
+        if k in seen:
+            continue
+        seen.add(k)
+        merged.append(a)
+        added += 1
+    return merged, added
+
+
 def scrape_all_and_export_csv():
+    previous_export = _load_previous_export()
     all_articles = []
     status_list = []
     for name, func in COMPETITOR_SOURCES:
         data, status = scrape_with_status(func, name)
+        data = list(data or [])
+        source_value = STATUS_TO_SOURCE.get(name, name)
+        failed = str(status["Status"]).startswith("error")
+        fresh_count = len(data)
+
+        # Partial failure: Mateenbar Pultron combines two websites. If only one of
+        # them failed (or returned nothing), keep that website's saved articles.
+        if name == "Mateenbar Pultron" and not failed:
+            sub = getattr(scrape_mateenbar_and_pultron, "last_subsite_results", {}) or {}
+            notes = []
+            for part, dom in (("Pultron", "pultron.com"), ("Mateenbar", "mateenbar.com")):
+                state = sub.get(part, "")
+                part_failed = str(state).startswith("error")
+                part_empty = state == "ok" and sub.get(part + "_count", 0) == 0
+                if part_failed or part_empty:
+                    saved = _saved_rows_for(previous_export, source_value, dom)
+                    data, added = _merge_saved(data, saved)
+                    reason = state if part_failed else "returned 0 articles"
+                    notes.append(f"{part} {reason}; kept {added} saved {part} articles")
+            if notes:
+                status["Status"] = "partial: " + "; ".join(notes)
+
+        # Whole source failed or returned 0 articles: keep its last saved articles.
+        if failed or len(data) == 0:
+            saved = _saved_rows_for(previous_export, source_value)
+            data, added = _merge_saved(data, saved)
+            if not failed:
+                status["Status"] = "returned 0 articles"
+            status["Status"] = f'{status["Status"]}; kept {added} saved articles'
 
         # Translate Annahütte just before adding
-        if name == "SAH Annahutte":
+        # Only translate freshly scraped SAH articles; saved rows are kept as they were.
+        if name == "SAH Annahutte" and not failed and fresh_count > 0:
             for article in data:
                 try:
                     article["Title"] = GoogleTranslator(source='de', target='en').translate(article["Title"])
